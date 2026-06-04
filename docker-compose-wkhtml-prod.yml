@@ -1,0 +1,10 @@
+version: '3'
+
+services:      
+    wkhtmltopdf:
+         build:
+            context: ./docker/WKHTMLPDF/
+            dockerfile: "Dockerfile-wkhtmlpdf-prod"
+        
+         ports:
+          - 8090:80

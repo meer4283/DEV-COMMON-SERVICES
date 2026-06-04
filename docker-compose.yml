@@ -1,0 +1,153 @@
+
+
+services:
+    rabbitmq-queue:
+      image: rabbitmq:3-management-alpine
+      hostname: 'rabbitmq-queue'
+      restart: always
+      ports:
+          - 5672:5672
+          - 15672:15672
+          - "4369:4369"
+          - "5671:5671"
+          - "15671:15671"
+          - "25672:25672"
+      volumes:
+         
+          - ../DOCKER-NFS/data/rabbitmq:/var/lib/rabbitmq
+  
+      networks:
+          - goenterprise.local.network
+    # https://medium.com/@GaonLabs/video-streaming-with-nginx-and-laravel-838b66aacb47
+    # 
+    # hls-video-streaming:
+    #     build:
+    #       context: ./docker/hls/
+    #       dockerfile: Dockerfile
+    #     logging:
+    #       options:
+    #         max-size: "1m"
+    #         max-file: "1"
+    #     ports:
+    #         - "${DOCKER_HLS_HOST_PORT}:8080"
+    #     volumes:
+    #        - ../DOCKER-NFS/Uploads/media:/mnt
+    #        - ../DOCKER-NFS/:/var/nfs
+    #        - ./docker/hls/custom.conf:/etc/nginx/nginx.conf
+    #        - ./log/hls:/var/logs/nginx
+    #     command: ["nginx", "-g", "daemon off;"]
+    #     networks:
+    #         - goenterprise.local.network
+
+    db-mysql:
+        image: mysql:8.3.0
+        platform: linux/amd64
+        hostname: db-mysql
+        command: mysqld --sql_mode="ALLOW_INVALID_DATES,NO_ZERO_DATE"
+        environment:
+          - MYSQL_ROOT_PASSWORD=root
+        logging:
+           options:
+              max-size: "1m"
+              max-file: "1"
+        ports:
+          - ${DOCKER_DB_MYSQL_HOST_PORT}:3306
+        volumes:
+
+          - ../DOCKER-NFS/data/mysql:/var/lib/mysql
+          - ./docker/mysql8.3/conf.d:/etc/mysql/conf.d
+          - ./log/mysql8.3:/var/log/mysql
+          
+
+        networks:
+            - goenterprise.local.network
+             
+    adminer:
+       hostname: adminer
+       image: adminer:latest
+       restart: always
+       logging:
+          options:
+            max-size: "1m"
+            max-file: "1"
+       ports:
+         - ${DOCKER_ADMINER_HOST_PORT}:8080
+       networks:
+           - goenterprise.local.network
+    
+    redis:
+        image: redis:${DOCKER_REDIS_IMAGE_VERSION}
+        restart: always
+        hostname: redis
+        logging:
+          options:
+            max-size: "1m"
+            max-file: "1"
+        ports:
+          - ${DOCKER_REDIS_HOST_PORT}:6379
+        environment:
+             - REDIS_PASSWORD=dockerredispassword
+        command: redis-server /usr/local/etc/redis/redis.conf
+        volumes:
+          - ./docker/Redis/redis.conf:/usr/local/etc/redis/redis.conf
+          - ../DOCKER-NFS/data/redis:/data
+          - ../DOCKER-NFS/data/redis:/tmp
+          - ./log/redis:/var/log/redis
+
+        networks:
+            - goenterprise.local.network
+
+    mailcatcher:
+        hostname: mailcatcher
+        logging:
+          options:
+            max-size: "1m"
+            max-file: "1"
+        restart: always
+        image: dockage/mailcatcher:0.9.0
+        ports:
+          - ${DOCKER_MAILCATCHER_HOST_PORT}:1080
+          - 1025:1025
+        networks:
+            - goenterprise.local.network
+    
+    # wkhtmltopdf:
+    #     build:
+    #         context: ./docker/WKHTMLPDF/
+    #         dockerfile: "Dockerfile"
+    #         args:
+    #           WKHTMLTOPDF_DOWNLOAD_URL: ${WKHTMLTOPDF_DOWNLOAD_URL}
+    #           WKHTMLTOPDF_PACKAGE_FILE: ${WKHTMLTOPDF_PACKAGE_FILE}
+    #     # volumes:
+    #     #     - ./:/var/www/html
+
+    #     ports:
+    #       - 8751:80
+    #     networks:
+    #         - goenterprise.local.network
+
+
+    # db-cassandra:
+    #   image: cassandra:4.0
+    #   hostname: db-cassandra
+    #   environment:
+    #     - CASSANDRA_CLUSTER_NAME=ChatCluster
+    #     - CASSANDRA_NUM_TOKENS=256
+    #     - CASSANDRA_DC=DC1
+    #     - CASSANDRA_RACK=RAC1
+    #     - CASSANDRA_SEEDS=db-cassandra
+    #   logging:
+    #     options:
+    #       max-size: "1m"
+    #       max-file: "1"
+    #   ports:
+    #     - "9042:9042"
+    #   volumes:
+    #     - ../DOCKER-NFS/data/cassandra:/var/lib/cassandra
+    #   networks:
+    #     - goenterprise.local.network
+
+networks:
+    goenterprise.local.network:
+        driver: bridge
+        

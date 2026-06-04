@@ -1,0 +1,260 @@
+version: '3'
+
+services:
+
+    web-goenterprise-api:
+        build:
+          context: ./docker/nginx/
+          dockerfile: "${DOCKER_NGINX_DOCKERFILE}"
+        logging:
+          options:
+            max-size: "1m"
+            max-file: "1"
+        depends_on: 
+            - php-goenterprise-api
+        restart: always
+        ports:
+            - "${DOCKER_NGINX_HTTP_PORT}:80"
+            - "${DOCKER_NGINX_HTTPS_PORT}:443"
+        volumes:
+            - ./:/var/www/html
+            - ../EB-NFS/:/var/nfs
+            - ./docker/nginx/site.conf:/etc/nginx/conf.d/default.conf
+            # - ./docker/nginx/nodejs.conf:/etc/nginx/conf.d/nodejs.conf
+            - ./docker/nginx/SSL/server.crt:${SSL_CRT_FILE}
+            - ./docker/nginx/SSL/server.key:${SSL_KEY_FILE}
+            - ./log/nginx:/var/log/nginx
+            - ./docker/nginx/xdebug:/etc/nginx/xdebug
+        command: ["nginx", "-g", "daemon off;"]
+        networks:
+            - goenterprise.local.network
+            
+    url-shortner-service-goenterprise:
+        build:
+          context: ./docker/nginx-url-shortner/
+          dockerfile: "Dockerfile"
+        logging:
+          options:
+            max-size: "1m"
+            max-file: "1"
+        ports:
+            - "805:80"
+            - "9443:443"
+        volumes:
+            - ./:/var/www/html
+            - ../EB-NFS/:/var/nfs
+            - ./docker/nginx-url-shortner/site.conf:/etc/nginx/conf.d/default.conf
+            # - ./docker/nginx/nodejs.conf:/etc/nginx/conf.d/nodejs.conf
+            - ./docker/nginx/SSL/server.crt:${SSL_CRT_FILE}
+            - ./docker/nginx/SSL/server.key:${SSL_KEY_FILE}
+            - ./log/nginx:/var/logs/nginx
+            - ./docker/nginx/xdebug:/etc/nginx/xdebug
+        command: ["nginx", "-g", "daemon off;"]
+        networks:
+            - goenterprise.local.network
+            
+    web-goenterprise-react-native:
+        build:
+          context: ./docker/nginx-react-native/
+          dockerfile: "Dockerfile"
+        ports:
+            - "${DOCKER_NGINX_REACT_NATIVE_PORT}:80"
+        logging:
+          options:
+            max-size: "1m"
+            max-file: "1"
+        volumes:
+            - ./:/var/www/html
+            - ../EB-NFS/:/var/nfs
+            - ./docker/nginx-react-native/site.conf:/etc/nginx/conf.d/default.conf
+            # - ./docker/nginx/nodejs.conf:/etc/nginx/conf.d/nodejs.conf
+    
+            - ./log/nginx:/var/logs/nginx
+
+        command: ["nginx", "-g", "daemon off;"]
+        networks:
+            - goenterprise.local.network
+    
+    # https://medium.com/@GaonLabs/video-streaming-with-nginx-and-laravel-838b66aacb47
+    # 
+    hls-goenterprise:
+        build:
+          context: ./docker/hls/
+          dockerfile: Dockerfile
+        logging:
+          options:
+            max-size: "1m"
+            max-file: "1"
+        ports:
+            - "${DOCKER_HLS_HOST_PORT}:8080"
+        volumes:
+           - ./Uploads/media:/mnt
+           - ../EB-NFS/:/var/nfs
+           - ./docker/hls/custom.conf:/etc/nginx/nginx.conf
+           - ./log/hls:/var/logs/nginx
+        command: ["nginx", "-g", "daemon off;"]
+        networks:
+            - goenterprise.local.network
+
+    php-goenterprise-api:
+        
+        build:
+          context: ./docker/PHP-FPM/
+          dockerfile: "${DOCKER_PHPFPM_DOCKERFILE}"
+        logging:
+          options:
+            max-size: "1m"
+            max-file: "1"
+        restart: always
+        volumes:
+            - ./:/var/www/html
+            - ../EB-NFS/:/var/nfs
+            - ./docker/PHP-FPM/${DOCKER_PHPFPM_INI}:/usr/local/etc/php/php.ini
+           
+            - ./docker/PHP-FPM/custom.conf:/usr/local/etc/php-fpm.d/custom.conf
+           
+            - ./log/php-fpm/:/tmp/xdebug_log
+        ports:
+            - "${DOCKER_PHP_FPM_WEB_HOST_PORT}:9000"
+        networks:
+            - goenterprise.local.network
+
+    php-goenterprise-queue:
+
+        build:
+            context: ./docker/PHP-FPM-QUEUE/
+            dockerfile: "${DOCKER_PHPFPM_QUEUE_DOCKERFILE}"
+        logging:
+          options:
+            max-size: "1m"
+            max-file: "1"
+
+        volumes:
+            - ./:/var/www/html
+            - ../EB-NFS/:/var/nfs
+            - ./log/supervisor:/var/log/supervisor
+            - ./docker/PHP-FPM-QUEUE/${DOCKER_PHPFPM_QUEUE_INI}:/usr/local/etc/php/php.ini
+        ports:
+            - "${DOCKER_PHP_FPM_QUEUE_HOST_PORT}:9000"
+        networks:
+            - goenterprise.local.network
+
+    php-goenterprise-unit-test:
+
+        build:
+            context: ./docker/PHP-FPM-UNIT-TEST/
+            dockerfile: "${DOCKER_PHPFPM_UNIT_TEST_DOCKERFILE}"
+        logging:
+          options:
+            max-size: "1m"
+            max-file: "1"
+
+        volumes:
+            - ./:/var/www/html
+            - ../EB-NFS/:/var/nfs
+            - ./log/supervisor:/var/log/supervisor
+            - ./docker/PHP-FPM-TEST/${DOCKER_PHPFPM_UNIT_TEST_INI}:/usr/local/etc/php/php.ini
+        ports:
+            - "${DOCKER_PHP_FPM_UNIT_TEST_HOST_PORT}:9000"
+        networks:
+            - goenterprise.local.network
+
+    db-goenterprise:
+        image: arm64v8/mysql
+        hostname: db-goenterprise
+        environment:
+          - MYSQL_ROOT_PASSWORD=root
+        logging:
+           options:
+              max-size: "1m"
+              max-file: "1"
+        ports:
+          - ${DOCKER_DB_MYSQL_HOST_PORT}:3306
+        volumes:
+
+          - ./data/mysql:/var/lib/mysql
+          - ../EB-NFS:/var/nfs
+          - ./docker/mysql8.0/conf.d:/etc/mysql/conf.d
+          - ./log/mysql8.0:/var/log/mysql
+          - "./docker/mysql8.0/scripts/schema/schema.sql:/docker-entrypoint-initdb.d/1.sql"
+          - "./docker/mysql8.0/scripts/data/data.sql:/docker-entrypoint-initdb.d/2.sql"
+        networks:
+            - goenterprise.local.network
+             
+    adminer-goenterprise:
+       hostname: adminer-goenterprise
+       image: adminer:latest
+       restart: always
+       logging:
+          options:
+            max-size: "1m"
+            max-file: "1"
+       ports:
+         - ${DOCKER_ADMINER_HOST_PORT}:8080
+       networks:
+           - goenterprise.local.network
+    
+    redis-goenterprise:
+        image: arm64v8/redis
+        restart: always
+        hostname: redis-goenterprise
+        logging:
+          options:
+            max-size: "1m"
+            max-file: "1"
+        ports:
+          - ${DOCKER_REDIS_HOST_PORT}:6379
+        environment:
+            #- REDIS_PASSWORD=${REDIS_PASSWORD}
+             - REDIS_PASSWORD=dockerredispassword
+        command: redis-server /usr/local/etc/redis/redis.conf
+        volumes:
+          - ./docker/Redis/redis.conf:/usr/local/etc/redis/redis.conf
+          - ./data/redis:/data
+          - ./data/redis:/tmp
+          - ./log/redis:/var/log/redis
+
+        networks:
+            - goenterprise.local.network
+
+    mailcatcher-goenterprise:
+        hostname: mailcatcher-goenterprise
+        logging:
+          options:
+            max-size: "1m"
+            max-file: "1"
+        restart: always
+        image: dockage/mailcatcher:0.6.5
+        ports:
+          - ${DOCKER_MAILCATCHER_HOST_PORT}:1080
+        networks:
+            - goenterprise.local.network
+    
+    cron-service-goenterprise:
+        hostname: cron-service-goenterprise
+        build:
+            context: ./docker/Cron/
+            dockerfile: "Dockerfile"
+        restart: always
+        volumes:
+          - ./docker/Cron/crontab:/etc/cron.d/crontab
+          - ./log/cron:/var/log/cron
+          - ./:/var/www/html
+        networks:
+            - goenterprise.local.network
+    
+    # wkhtmltopdf:
+    #     build:
+    #        context: ./docker/WKHTMLPDF/
+    #        dockerfile: "Dockerfile"
+    #     volumes:
+    #         - ./:/var/www/html
+    #     ports:
+    #      - 8751:80
+    #     networks:
+    #         - goenterprise.local.network
+
+networks:
+    goenterprise.local.network:
+        driver: bridge
+        
